@@ -32,6 +32,9 @@ jobs:
       - name: Show Flutter version
         run: flutter --version
 
+      - name: Resolve package dependencies
+        run: flutter pub get
+
       - name: Check package formatting
         run: dart format --output=none --set-exit-if-changed .
 
@@ -40,6 +43,10 @@ jobs:
 
       - name: Test package
         run: flutter test
+
+      - name: Resolve example dependencies
+        working-directory: example
+        run: flutter pub get
 
       - name: Check example formatting
         working-directory: example
