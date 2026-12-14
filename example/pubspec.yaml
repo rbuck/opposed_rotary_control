@@ -1,0 +1,22 @@
+name: opposed_rotary_control_example
+description: Standalone demonstration app for opposed_rotary_control.
+publish_to: none
+
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.5.0 <4.0.0'
+  flutter: '>=3.27.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  opposed_rotary_control:
+    path: ../
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
