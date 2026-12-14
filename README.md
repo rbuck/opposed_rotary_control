@@ -4,6 +4,8 @@ A reusable Flutter widget package for mechanically coupled rotary controls.
 
 `opposed_rotary_control` provides two rotary dials that operate in opposition: rotating one dial clockwise rotates the other counterclockwise. The package handles rotation mechanics, cumulative detent tracking, rendering, and optional haptic feedback, while leaving the meaning of the controls to the application.
 
+![alt text](image.png)
+
 ## Features
 
 - **Opposed rotation** — two mechanically coupled rotary controls with opposite directions of rotation.

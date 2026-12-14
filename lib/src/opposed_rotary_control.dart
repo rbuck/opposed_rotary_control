@@ -537,7 +537,7 @@ class _RotaryFacePainter extends CustomPainter {
           stops: const [0.0, 0.68, 1.0],
         ).createShader(
           Rect.fromCircle(center: center, radius: radius * 0.048),
-        ),      
+        ),
     );
     canvas.restore();
 
