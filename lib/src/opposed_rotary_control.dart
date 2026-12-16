@@ -6,12 +6,13 @@ import 'dart:async';
 
 import 'opposed_rotary_theme.dart';
 import 'rotary_math.dart';
+import 'rotary_encoder.dart';
 import 'rotary_haptics.dart';
 
 /// A pair of rotary wheels mechanically coupled to turn in opposite directions.
 ///
-/// [value] is the signed, cumulative detent count. It is not a bounded slider
-/// value: it may increase or decrease indefinitely. One complete revolution is
+/// [value] is the signed, cumulative detent count. Travel is unrestricted
+/// unless [minValue] or [maxValue] is supplied. One complete revolution is
 /// [divisionsPerRotation] detents. The left wheel turns clockwise as [value]
 /// increases; the right wheel turns counterclockwise by the same amount.
 ///
@@ -23,6 +24,8 @@ class OpposedRotaryControl extends StatefulWidget {
   const OpposedRotaryControl({
     required this.value,
     required this.onChanged,
+    this.minValue,
+    this.maxValue,
     this.divisionsPerRotation = 12,
     this.width,
     this.height,
@@ -41,15 +44,23 @@ class OpposedRotaryControl extends StatefulWidget {
         assert(divisionsPerRotation <= 360),
         assert(width == null || width > 0),
         assert(height == null || height > 0),
-        assert(wheelGap >= 0);
+        assert(wheelGap >= 0),
+        assert(minValue == null || value >= minValue),
+        assert(maxValue == null || value <= maxValue);
 
   /// Signed cumulative number of detents from the zero position.
   ///
-  /// This value is deliberately unbounded in both directions. For example,
+  /// This value does not wrap at a full revolution. For example,
   /// with 12 divisions per rotation, `24` represents two positive rotations
   /// and `-24` represents two negative rotations. Rendering wraps the visual
   /// angle only; this value is never reduced modulo [divisionsPerRotation].
   final int value;
+
+  /// Inclusive lower detent bound, or null for unrestricted travel.
+  final int? minValue;
+
+  /// Inclusive upper detent bound, or null for unrestricted travel.
+  final int? maxValue;
 
   /// Signed cumulative number of complete and partial revolutions.
   double get totalRotations => value / divisionsPerRotation;
@@ -116,34 +127,34 @@ class OpposedRotaryControl extends StatefulWidget {
 }
 
 class _OpposedRotaryControlState extends State<OpposedRotaryControl> {
-  late double _continuousDetents;
-  late int _reportedValue;
+  late final RotaryEncoder _encoder;
   int? _activeWheel;
-  double? _lastPointerAngle;
-  bool _trackingPointer = false;
 
   @override
   void initState() {
     super.initState();
-    _continuousDetents = widget.value.toDouble();
-    _reportedValue = widget.value;
+    _encoder = RotaryEncoder(widget.value);
   }
 
   @override
   void didUpdateWidget(covariant OpposedRotaryControl oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.value != oldWidget.value) {
-      // Do not reset the fractional drag position in response to the parent's
-      // echo of a value that this gesture has just reported.
-      if (widget.value != _reportedValue || !_trackingPointer) {
-        _continuousDetents = widget.value.toDouble();
-      }
-      _reportedValue = widget.value;
+    if (widget.divisionsPerRotation != oldWidget.divisionsPerRotation ||
+        widget.minValue != oldWidget.minValue ||
+        widget.maxValue != oldWidget.maxValue ||
+        widget.enabled != oldWidget.enabled ||
+        (widget.value != oldWidget.value && widget.value != _encoder.value)) {
+      _encoder.reset(widget.value);
+      _activeWheel = null;
     }
   }
 
+  int _angleAt(Offset position, Offset center) => RotaryEncoder.sampleAngle(
+        math.atan2(position.dy - center.dy, position.dx - center.dx),
+      );
+
   void _beginDrag(int wheel, Offset localPosition, double diameter) {
-    if (!widget.enabled) return;
+    if (!widget.enabled || _activeWheel != null) return;
     final center = Offset(diameter / 2, diameter / 2);
     if ((localPosition - center).distance > diameter / 2) return;
 
@@ -152,68 +163,39 @@ class _OpposedRotaryControlState extends State<OpposedRotaryControl> {
     if ((localPosition - center).distance < diameter * 0.075) return;
 
     _activeWheel = wheel;
-    _lastPointerAngle = math.atan2(
-      localPosition.dy - center.dy,
-      localPosition.dx - center.dx,
-    );
-    _trackingPointer = true;
+    _encoder.begin(_angleAt(localPosition, center));
   }
 
   void _updateDrag(int wheel, Offset localPosition, double diameter) {
-    if (!widget.enabled || !_trackingPointer || _activeWheel != wheel) return;
+    if (!widget.enabled || _activeWheel != wheel) return;
     final center = Offset(diameter / 2, diameter / 2);
-    final currentAngle = math.atan2(
-      localPosition.dy - center.dy,
-      localPosition.dx - center.dx,
-    );
-    final previousAngle = _lastPointerAngle;
-    if (previousAngle == null) return;
-
-    final angularDelta = RotaryMath.shortestAngleDelta(
-      previousAngle,
-      currentAngle,
-    );
-    _lastPointerAngle = currentAngle;
-
-    // Wheel 0 maps clockwise motion to positive detents. Wheel 1 is coupled in
-    // the opposite direction, so counterclockwise motion maps to positive.
-    final couplingSign = wheel == 0 ? 1.0 : -1.0;
-    final detentDelta = RotaryMath.detentsForAngle(
-          angularDelta,
-          widget.divisionsPerRotation,
-        ) *
-        couplingSign;
-
-    if (detentDelta == 0) return;
+    final previous = _encoder.value;
+    var steps = 0;
     setState(() {
-      _continuousDetents += detentDelta;
+      steps = _encoder.update(
+        _angleAt(localPosition, center),
+        divisionsPerRotation: widget.divisionsPerRotation,
+        direction: wheel == 0 ? 1 : -1,
+        minValue: widget.minValue,
+        maxValue: widget.maxValue,
+      );
     });
-    _reportCrossedDetents();
-  }
 
-  void _reportCrossedDetents() {
-    final nextValue = _continuousDetents.round();
-    if (nextValue == _reportedValue) return;
-
-    final direction = nextValue > _reportedValue ? 1 : -1;
-    while (_reportedValue != nextValue) {
-      _reportedValue += direction;
+    // Preserve the existing per-detent callback and haptic contract.
+    final direction = steps > 0 ? 1 : -1;
+    for (var i = 1; i <= steps.abs(); i++) {
       if (widget.hapticsEnabled) {
-        // Feedback is tied to committed detent crossings, never raw pointer
-        // updates. Do not block gesture processing on the platform channel.
         unawaited(widget.haptics.detentCrossed());
       }
-      widget.onChanged(_reportedValue);
+      widget.onChanged(previous + i * direction);
     }
   }
 
-  void _endDrag() {
-    if (!_trackingPointer) return;
+  void _endDrag(int wheel) {
+    if (_activeWheel != wheel) return;
     setState(() {
-      _continuousDetents = _reportedValue.toDouble();
-      _trackingPointer = false;
+      _encoder.end();
       _activeWheel = null;
-      _lastPointerAngle = null;
     });
   }
 
@@ -253,7 +235,7 @@ class _OpposedRotaryControlState extends State<OpposedRotaryControl> {
         // Keep the cumulative signed detent count as the source of truth, but
         // wrap the paint angle to avoid needlessly large canvas rotations.
         final leftAngle = RotaryMath.visualAngleForDetents(
-          _continuousDetents,
+          _encoder.visualDetents(widget.divisionsPerRotation),
           widget.divisionsPerRotation,
         );
         final rightAngle = -leftAngle;
@@ -275,7 +257,7 @@ class _OpposedRotaryControlState extends State<OpposedRotaryControl> {
                   enabled: widget.enabled,
                   onPanStart: (position) => _beginDrag(0, position, diameter),
                   onPanUpdate: (position) => _updateDrag(0, position, diameter),
-                  onPanEnd: _endDrag,
+                  onPanEnd: () => _endDrag(0),
                   onTapUp: (position) => _tapCenter(position, diameter),
                 ),
                 SizedBox(width: widget.wheelGap),
@@ -289,7 +271,7 @@ class _OpposedRotaryControlState extends State<OpposedRotaryControl> {
                   enabled: widget.enabled,
                   onPanStart: (position) => _beginDrag(1, position, diameter),
                   onPanUpdate: (position) => _updateDrag(1, position, diameter),
-                  onPanEnd: _endDrag,
+                  onPanEnd: () => _endDrag(1),
                   onTapUp: (position) => _tapCenter(position, diameter),
                 ),
               ],

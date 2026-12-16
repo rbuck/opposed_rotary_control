@@ -1,6 +1,6 @@
 name: opposed_rotary_control
 description: A reusable, mechanically opposed pair of synchronized rotary controls for Flutter.
-version: 0.3.0
+version: 0.4.0
 publish_to: none
 
 environment:

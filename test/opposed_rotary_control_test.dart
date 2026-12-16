@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:opposed_rotary_control/opposed_rotary_control.dart';
@@ -228,6 +230,77 @@ void main() {
     expect(centerTaps, 1);
     expect(changes, isEmpty);
   });
+
+  for (final label in ['Left rotary wheel', 'Right rotary wheel']) {
+    testWidgets('$label drives shared hard stops and opposed paint angles',
+        (tester) async {
+      final haptics = _RecordingRotaryHaptics();
+      final changes = <int>[];
+      var value = 0;
+      await tester.pumpWidget(MaterialApp(
+        home: Center(
+            child: StatefulBuilder(
+          builder: (context, setState) => OpposedRotaryControl(
+            value: value,
+            minValue: -1,
+            maxValue: 2,
+            width: 400,
+            height: 200,
+            haptics: haptics,
+            onChanged: (next) => setState(() {
+              value = next;
+              changes.add(next);
+            }),
+          ),
+        )),
+      ));
+      final center = tester.getCenter(_wheelFinder(label));
+      final sign = label == 'Left rotary wheel' ? 1 : -1;
+      Offset point(double detents) {
+        final angle = sign * detents * 2 * math.pi / 12 - math.pi / 2;
+        return center + Offset(70 * math.cos(angle), 70 * math.sin(angle));
+      }
+
+      List<double> angles() => tester
+          .widgetList<CustomPaint>(find.descendant(
+            of: find.byType(OpposedRotaryControl),
+            matching: find.byType(CustomPaint),
+          ))
+          .map((paint) => (paint.painter as dynamic).angle as double)
+          .toList();
+
+      final gesture = await tester.startGesture(point(0));
+      await gesture.moveTo(point(3));
+      await tester.pump();
+      expect(value, 2);
+      expect(changes, [1, 2]);
+      expect(haptics.events, 2);
+      final stopped = angles();
+      expect(stopped[0], closeTo(math.pi / 3, 1e-10));
+      expect(stopped[1], closeTo(-stopped[0], 1e-10));
+      await gesture.moveTo(point(5));
+      await tester.pump();
+      expect(angles(), stopped);
+      expect(haptics.events, 2);
+      await gesture.moveTo(point(4));
+      await tester.pump();
+      expect(value, 1);
+      expect(haptics.events, 3);
+      await gesture.moveTo(point(1));
+      await tester.pump();
+      expect(value, -1);
+      final lower = angles();
+      await gesture.moveTo(point(0));
+      await tester.pump();
+      expect(angles(), lower);
+      expect(haptics.events, 5);
+      await gesture.moveTo(point(1));
+      await tester.pump();
+      expect(value, 0);
+      expect(haptics.events, 6);
+      await gesture.up();
+    });
+  }
 
   group('dial themes', () {
     test('built-in finishes expose distinct material and marking palettes', () {

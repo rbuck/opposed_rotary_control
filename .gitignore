@@ -10,4 +10,5 @@ coverage/
 
 *.patch
 *.tar.gz
+*.tgz
 *.zip

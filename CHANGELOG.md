@@ -1,3 +1,10 @@
+## 0.4.0
+
+- Added optional inclusive integer travel bounds to the shared rotary encoder.
+- Adopted fixed-point gesture tracking with authoritative cumulative integer
+  detents, no overshoot accumulation, and immediate reversal at hard stops.
+- Preserved per-detent callbacks, opposed rotation, and existing rendering.
+
 ## 0.2.0
 
 - Added injectable `RotaryHaptics` feedback with a platform selection-click default.

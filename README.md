@@ -10,6 +10,7 @@ A reusable Flutter widget package for mechanically coupled rotary controls.
 
 - **Opposed rotation** — two mechanically coupled rotary controls with opposite directions of rotation.
 - **Signed cumulative detents** — tracks positive and negative rotation across multiple revolutions without losing accumulated position.
+- **Optional travel bounds** — inclusive, independently optional integer limits; both wheels stop together and reverse immediately.
 - **Configurable divisions** — configure the number of operational detents per revolution.
 - **Rotary graduations** — 360 visual graduation marks around each dial, independent of the operational detent count.
 - **Metallic finishes** — five built-in dial finishes:
@@ -58,10 +59,10 @@ dependencies:
   opposed_rotary_control:
     git:
       url: https://github.com/OWNER/opposed_rotary_control.git
-      ref: v0.3.0
+      ref: v0.4.0
 ```
 
-Replace `OWNER` and `v0.3.0` with the actual repository owner and published release tag.
+Replace `OWNER` and `v0.4.0` with the actual repository owner and published release tag.
 
 Then run:
 
@@ -113,6 +114,25 @@ For example, with 12 divisions per revolution:
 | Two revolutions counterclockwise | -24 |
 
 The two dials operate in opposition. Their rotation directions are coupled, while the application can use the resulting detent position for its own purposes.
+
+### Travel bounds
+
+Pass optional `minValue` and `maxValue` as absolute, inclusive cumulative
+detent positions. Omit either bound for unrestricted travel in that direction.
+
+```dart
+OpposedRotaryControl(
+  value: position,
+  minValue: -18,
+  maxValue: 30,
+  onChanged: onPositionChanged,
+)
+```
+
+The parent provides a value within the current bounds and may update either
+bound at runtime. Both wheels share one integer encoder. Movement at a hard
+stop is discarded without callbacks or haptics, including during a continuing
+gesture. Reversing releases the stop immediately.
 
 ## Package responsibilities
 
